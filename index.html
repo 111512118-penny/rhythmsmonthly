@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>期刊雲端查詢系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --bg: #f4f7f6; }
+        body { font-family: sans-serif; background: var(--bg); padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        header { text-align: center; margin-bottom: 20px; }
+        input { width: 100%; padding: 15px; font-size: 18px; border: 2px solid #eee; border-radius: 50px; outline: none; box-sizing: border-box; }
+        input:focus { border-color: var(--accent); }
+        .info-bar { font-size: 14px; color: #7f8c8d; margin: 15px 0; text-align: right; }
+        .card { padding: 15px; border-bottom: 1px solid #eee; }
+        .mag-meta { font-size: 12px; color: var(--accent); font-weight: bold; }
+        .art-title { font-size: 18px; font-weight: bold; margin: 5px 0; }
+        .tag { font-size: 11px; background: #eee; padding: 2px 8px; border-radius: 4px; margin-right: 5px; }
+        .status { text-align: center; color: #95a5a6; padding: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>期刊雲端查詢系統</h1>
+        <div id="loadStatus" style="font-size: 12px; color: orange;">正在連線雲端資料庫...</div>
+    </header>
+    
+    <input type="text" id="searchInput" placeholder="請輸入關鍵字搜尋..." disabled>
+
+    <div class="info-bar">
+        共載入 <span id="dbTotal">0</span> 筆期刊資料
+    </div>
+
+    <div id="results">
+        <div class="status">等待資料載入中...</div>
+    </div>
+</div>
+
+<script>
+    let fuse;
+    const searchInput = document.getElementById('searchInput');
+    const resultsContainer = document.getElementById('results');
+    const loadStatus = document.getElementById('loadStatus');
+
+    // 【重要】請在此處貼上你在 Google 試算表「發佈到網路」取得的 CSV 網址
+    const csvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR8qoLFQ4ryjzjZ_Z50CKXecA6z7_ruu8_ieu5DLF9WYelvh6kGiyQGLqq2xn1MeHLBQ6CrZDQbCCAJ/pub?output=csv';
+
+    // 使用 PapaParse 讀取雲端 CSV
+    Papa.parse(csvUrl, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+            const cloudData = results.data;
+            
+            // 初始化搜尋引擎
+            fuse = new Fuse(cloudData, {
+                keys: ['title', 'tags', 'issue'],
+                threshold: 0.4
+            });
+
+            // 更新介面
+            document.getElementById('dbTotal').innerText = cloudData.length;
+            loadStatus.innerText = "● 雲端同步成功";
+            loadStatus.style.color = "green";
+            searchInput.disabled = false;
+            resultsContainer.innerHTML = '<div class="status">請輸入關鍵字開始搜尋</div>';
+        },
+        error: function(err) {
+            loadStatus.innerText = "X 同步失敗，請檢查網址";
+            loadStatus.style.color = "red";
+        }
+    });
+
+    searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.trim();
+        if (!fuse || !query) {
+            resultsContainer.innerHTML = '<div class="status">請輸入關鍵字開始搜尋</div>';
+            return;
+        }
+        const results = fuse.search(query);
+        render(results);
+    });
+
+    function render(results) {
+        if (results.length === 0) {
+            resultsContainer.innerHTML = '<div class="status">找不到結果</div>';
+            return;
+        }
+        resultsContainer.innerHTML = results.slice(0, 100).map(r => `
+            <div class="card">
+                <div class="mag-meta">${r.item.issue}</div>
+                <div class="art-title">${r.item.title}</div>
+                <div>${r.item.tags ? r.item.tags.split(/[、,]/).map(t => `<span class="tag">${t.trim()}</span>`).join('') : ''}</div>
+            </div>
+        `).join('');
+    }
+</script>
+
+</body>
+</html>
